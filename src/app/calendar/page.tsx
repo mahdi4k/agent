@@ -14,6 +14,7 @@ export default function CalendarPage() {
   const [current, setCurrent] = useState<Date | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent(new Date());
   }, []);
 
@@ -81,7 +82,9 @@ export default function CalendarPage() {
         {cells.map((day, idx) => {
           if (!day) return <div key={`empty-${idx}`} className="min-h-24 rounded-lg bg-zinc-900/20" />;
           const dateStr = isoDate(day);
-          const dayTasks = tasks.filter((t) => t.due_date === dateStr);
+          const dayTasks = tasks
+            .filter((t) => t.due_date?.slice(0, 10) === dateStr)
+            .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
           return (
             <div
               key={dateStr}
@@ -89,18 +92,24 @@ export default function CalendarPage() {
             >
               <div className="mb-1 text-xs font-medium text-zinc-400">{day}</div>
               <div className="space-y-1">
-                {dayTasks.map((t) => (
-                  <div
-                    key={t.id}
-                    className={`truncate rounded px-1.5 py-0.5 text-xs ${
-                      t.status === "done"
-                        ? "bg-zinc-800 text-zinc-400 line-through"
-                        : "bg-blue-950 text-blue-200"
-                    }`}
-                  >
-                    {t.title}
-                  </div>
-                ))}
+                {dayTasks.map((task) => {
+                  const time = task.due_date?.includes("T")
+                    ? task.due_date.split("T")[1].slice(0, 5)
+                    : null;
+                  return (
+                    <div
+                      key={task.id}
+                      className={`truncate rounded px-1.5 py-0.5 text-xs ${
+                        task.status === "done"
+                          ? "bg-zinc-800 text-zinc-400 line-through"
+                          : "bg-blue-950 text-blue-200"
+                      }`}
+                    >
+                      {time && <span className="mr-1 font-mono text-[10px] opacity-75">{time}</span>}
+                      <span>{task.title}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

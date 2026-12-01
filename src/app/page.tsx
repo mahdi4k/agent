@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 type Task = {
   id: string;
   title: string;
+  description?: string;
   status: "todo" | "doing" | "done";
   priority: "low" | "medium" | "high";
   due_date: string | null;
@@ -16,11 +17,24 @@ const COLUMNS: { key: Task["status"]; label: string }[] = [
   { key: "done", label: "Done" },
 ];
 
+function formatDueDate(value: string) {
+  if (!value.includes("T")) return value;
+  const [date, time] = value.split("T");
+  return `${date} · ${time.slice(0, 5)}`;
+}
+
+function toDateTimeInput(value: string | null) {
+  if (!value) return "";
+  return value.includes("T") ? value.slice(0, 16) : `${value}T09:00`;
+}
+
 export default function KanbanPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState<Task["priority"]>("medium");
+  const [description, setDescription] = useState("");
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
 
   async function loadTasks() {
     const res = await fetch("/api/tasks");
@@ -37,10 +51,11 @@ export default function KanbanPage() {
     await fetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, due_date: dueDate || null, priority }),
+      body: JSON.stringify({ title, due_date: dueDate || null, priority, description }),
     });
     setTitle("");
     setDueDate("");
+    setDescription("");
     loadTasks();
   }
 
@@ -58,6 +73,22 @@ export default function KanbanPage() {
     loadTasks();
   }
 
+  async function saveEdit() {
+    if (!editingTask) return;
+    await fetch(`/api/tasks/${editingTask.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: editingTask.title,
+        priority: editingTask.priority,
+        due_date: editingTask.due_date || null,
+        description: editingTask.description || "",
+      }),
+    });
+    setEditingTask(null);
+    loadTasks();
+  }
+
   return (
     <div className="space-y-6">
       <form
@@ -71,10 +102,12 @@ export default function KanbanPage() {
           className="min-w-[200px] flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-blue-500"
         />
         <input
-          type="date"
+          type="datetime-local"
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}
-          className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-300"
+          min="2024-01-01T00:00"
+          max="2099-12-31T23:59"
+          className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 [color-scheme:dark]"
         />
         <select
           value={priority}
@@ -118,7 +151,7 @@ export default function KanbanPage() {
                       <span className="rounded bg-zinc-800 px-1.5 py-0.5 capitalize">
                         {task.priority}
                       </span>
-                      {task.due_date && <span>Due: {task.due_date}</span>}
+                      {task.due_date && <span>Due: {formatDueDate(task.due_date)}</span>}
                     </div>
                     <div className="mt-3 flex items-center justify-between text-xs">
                       <div className="flex gap-1.5">
@@ -139,12 +172,25 @@ export default function KanbanPage() {
                           </button>
                         )}
                       </div>
-                      <button
-                        onClick={() => deleteTask(task.id)}
-                        className="text-zinc-500 hover:text-zinc-200"
-                      >
-                        Delete
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() =>
+                            setEditingTask({
+                              ...task,
+                              due_date: task.due_date,
+                            })
+                          }
+                          className="text-zinc-400 hover:text-zinc-200"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => deleteTask(task.id)}
+                          className="text-zinc-500 hover:text-zinc-200"
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -153,6 +199,72 @@ export default function KanbanPage() {
           );
         })}
       </div>
+
+      {editingTask && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-md space-y-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+            <h2 className="text-sm font-semibold text-zinc-200">Edit task</h2>
+            <input
+              value={editingTask.title}
+              onChange={(e) =>
+                setEditingTask({ ...editingTask, title: e.target.value })
+              }
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-blue-500"
+            />
+            <textarea
+              value={editingTask.description || ""}
+              onChange={(e) =>
+                setEditingTask({ ...editingTask, description: e.target.value })
+              }
+              rows={3}
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-blue-500"
+            />
+            <div className="flex gap-2">
+              <select
+                value={editingTask.priority}
+                onChange={(e) =>
+                  setEditingTask({
+                    ...editingTask,
+                    priority: e.target.value as Task["priority"],
+                  })
+                }
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-300"
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+              <input
+                type="datetime-local"
+                value={toDateTimeInput(editingTask.due_date)}
+                onChange={(e) =>
+                  setEditingTask({
+                    ...editingTask,
+                    due_date: e.target.value || null,
+                  })
+                }
+                min="2024-01-01T00:00"
+                max="2099-12-31T23:59"
+                className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 [color-scheme:dark]"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setEditingTask(null)}
+                className="rounded-lg border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-800"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveEdit}
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-500"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

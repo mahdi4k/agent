@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 
 const VALID_STATUS = new Set(["todo", "doing", "done"]);
 const VALID_PRIORITY = new Set(["low", "medium", "high"]);
+const DUE_DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 
 export async function PATCH(
   req: Request,
@@ -24,7 +25,13 @@ export async function PATCH(
   const status = VALID_STATUS.has(body.status) ? body.status : existing.status;
   const priority = VALID_PRIORITY.has(body.priority) ? body.priority : existing.priority;
   const dueDate =
-    body.due_date !== undefined ? (body.due_date ? String(body.due_date) : null) : existing.due_date;
+    body.due_date !== undefined
+      ? body.due_date === null || body.due_date === ""
+        ? null
+        : DUE_DATE_RE.test(String(body.due_date))
+          ? String(body.due_date)
+          : existing.due_date
+      : existing.due_date;
 
   db.prepare(
     `UPDATE tasks
